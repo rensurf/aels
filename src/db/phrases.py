@@ -136,7 +136,7 @@ class PhrasesClient:
         attr_names: dict = {}
         attr_values: dict = {}
 
-        for field in ["text", "japanese", "note", "register", "type", "examples", "source"]:
+        for field in ["text", "japanese", "note", "register", "type", "examples", "source", "due_date"]:
             if field in updates:
                 set_parts.append(f"#{field} = :{field}")
                 attr_names[f"#{field}"] = field
