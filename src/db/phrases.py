@@ -1,9 +1,11 @@
 import uuid
+import unicodedata
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from src.db import _normalize
 
@@ -40,8 +42,41 @@ class PhrasesClient:
             )
         return [_normalize(item) for item in resp.get("Items", [])]
 
-    def put_phrase(self, user_id: str, phrase: dict) -> dict:
-        phrase_id = str(uuid.uuid4())
+    @staticmethod
+    def _phrase_key(text: str) -> str:
+        return " ".join(unicodedata.normalize("NFKC", text).casefold().split()).rstrip(".!?")
+
+    def import_phrases(self, user_id: str, phrases: list[dict]) -> dict:
+        # Read all existing pages, including legacy random-ID items.
+        params = {"KeyConditionExpression": Key("user_id").eq(user_id), "ConsistentRead": True}
+        existing = set()
+        while True:
+            response = self.table.query(**params)
+            existing.update(self._phrase_key(item["text"]) for item in response.get("Items", [])
+                            if isinstance(item.get("text"), str))
+            if not response.get("LastEvaluatedKey"):
+                break
+            params["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+        created = duplicates = 0
+        for phrase in phrases:
+            key = self._phrase_key(phrase["text"])
+            if key in existing:
+                duplicates += 1
+                continue
+            phrase_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "aels:chatgpt:" + key))
+            try:
+                self.put_phrase(user_id, phrase, phrase_id=phrase_id)
+                created += 1
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                    raise
+                duplicates += 1
+            existing.add(key)
+        return {"received": len(phrases), "created": created, "duplicates": duplicates}
+
+    def put_phrase(self, user_id: str, phrase: dict, *, phrase_id: str | None = None) -> dict:
+        conditional = phrase_id is not None
+        phrase_id = phrase_id or str(uuid.uuid4())
         item: dict = {
             "user_id": user_id,
             "phrase_id": phrase_id,
@@ -67,7 +102,10 @@ class PhrasesClient:
             item["alternatives"] = phrase["alternatives"]
         if phrase.get("source"):
             item["source"] = phrase["source"]
-        self.table.put_item(Item=item)
+        if conditional:
+            self.table.put_item(Item=item, ConditionExpression="attribute_not_exists(phrase_id)")
+        else:
+            self.table.put_item(Item=item)
         return _normalize(item)
 
     def get_due_count(self, user_id: str, due_before: str) -> int:

@@ -269,3 +269,10 @@ resource "aws_lambda_permission" "api_gateway" {
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.aels.execution_arn}/*/*"
 }
+
+
+resource "aws_apigatewayv2_route" "post_phrases_bulk" {
+  api_id    = aws_apigatewayv2_api.aels.id
+  route_key = "POST /phrases/bulk"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}

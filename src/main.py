@@ -381,6 +381,37 @@ def _handle_post_phrase(event: dict) -> dict:
         return _json_response(500, {"error": str(e)})
 
 
+def _handle_post_phrases_bulk(event: dict) -> dict:
+    if not _authorized(event):
+        return _json_response(401, {"error": "Unauthorized"})
+    if not WEB_USER_ID:
+        return _json_response(503, {"error": "WEB_USER_ID not configured"})
+    try:
+        body = json.loads(event.get("body") or "{}")
+        if not isinstance(body, dict) or body.get("schema_version") != "1.0" or body.get("source") != "chatgpt":
+            raise ValueError("Expected ChatGPT schema version 1.0")
+        entries = body.get("phrases")
+        if not isinstance(entries, list) or len(entries) > 100:
+            raise ValueError("phrases must be an array of at most 100 items")
+        phrases = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise ValueError("Each phrase must be an object")
+            english, japanese = entry.get("english"), entry.get("japanese")
+            if not all(isinstance(v, str) and v.strip() and len(v) <= 4000 for v in (english, japanese)):
+                raise ValueError("Each phrase requires nonempty english and japanese strings (max 4000 chars)")
+            if not PhrasesClient._phrase_key(english):
+                raise ValueError("English phrase must not be punctuation only")
+            phrases.append({"text": english.strip(), "japanese": japanese.strip(), "source": "chatgpt"})
+    except (ValueError, TypeError) as exc:
+        return _json_response(400, {"error": str(exc)})
+    try:
+        return _json_response(200, phrases_client.import_phrases(WEB_USER_ID, phrases))
+    except Exception as exc:
+        print(f"[POST /phrases/bulk] error: {type(exc).__name__}")
+        return _json_response(500, {"error": "Import failed; retry the same batch safely"})
+
+
 def _handle_post_chat(event: dict) -> dict:
     if not _authorized(event):
         return _json_response(401, {"error": "Unauthorized"})
@@ -936,6 +967,8 @@ def lambda_handler(event, context):
     route_key = event.get("routeKey", "")
     if route_key == "GET /phrases":
         return _handle_get_phrases(event)
+    if route_key == "POST /phrases/bulk":
+        return _handle_post_phrases_bulk(event)
     if route_key == "POST /phrases":
         return _handle_post_phrase(event)
     if route_key == "PUT /phrases/{phrase_id}":
