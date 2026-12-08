@@ -400,6 +400,7 @@ def _handle_post_phrases_bulk(event: dict) -> dict:
             english, japanese = entry.get("english"), entry.get("japanese")
             if not all(isinstance(v, str) and v.strip() and len(v) <= 4000 for v in (english, japanese)):
                 raise ValueError("Each phrase requires nonempty english and japanese strings (max 4000 chars)")
+            assert isinstance(english, str) and isinstance(japanese, str)
             if not PhrasesClient._phrase_key(english):
                 raise ValueError("English phrase must not be punctuation only")
             phrases.append({"text": english.strip(), "japanese": japanese.strip(), "source": "chatgpt"})

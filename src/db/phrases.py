@@ -49,7 +49,7 @@ class PhrasesClient:
     def import_phrases(self, user_id: str, phrases: list[dict]) -> dict:
         # Read all existing pages, including legacy random-ID items.
         params = {"KeyConditionExpression": Key("user_id").eq(user_id), "ConsistentRead": True}
-        existing = set()
+        existing: set[str] = set()
         while True:
             response = self.table.query(**params)
             existing.update(self._phrase_key(item["text"]) for item in response.get("Items", [])
