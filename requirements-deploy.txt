@@ -1,6 +1,8 @@
 python-telegram-bot==22.7
 openai==2.32.0
 anthropic==0.80.0
+pydantic==2.13.3
+pydantic-core==2.46.3
 gremlinpython==3.8.1
 agent-framework-core==1.2.1
 agent-framework-openai==1.2.1
