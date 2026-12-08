@@ -1,5 +1,5 @@
-import uuid
 import unicodedata
+import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
